@@ -24,6 +24,8 @@ const mainCanvasFitBtn = document.getElementById("mainCanvasFitBtn");
 const mainCanvasActualBtn = document.getElementById("mainCanvasActualBtn");
 const mainCanvasGridToggle = document.getElementById("mainCanvasGridToggle");
 const mainCanvasDifferenceBtn = document.getElementById("mainCanvasDifferenceBtn");
+const mainCanvasSeamlessBtn = document.getElementById("mainCanvasSeamlessBtn");
+const seamlessPreviewOverlay = document.getElementById("seamlessPreviewOverlay");
 const mainDifferenceCanvas = document.getElementById("mainDifferenceCanvas");
 const paletteCompareModal = document.getElementById("paletteCompareModal");
 const paletteCompareTitle = document.getElementById("paletteCompareTitle");
@@ -99,6 +101,11 @@ const paletteLockEnabled = document.getElementById("paletteLockEnabled");
 const paletteLockColors = document.getElementById("paletteLockColors");
 const paletteLockDither = document.getElementById("paletteLockDither");
 const paletteLockSummary = document.getElementById("paletteLockSummary");
+const seamlessCleanupEnabled = document.getElementById("seamlessCleanupEnabled");
+const seamlessCleanupStrength = document.getElementById("seamlessCleanupStrength");
+const seamlessCleanupStrengthValue = document.getElementById("seamlessCleanupStrengthValue");
+const seamlessCleanupBlend = document.getElementById("seamlessCleanupBlend");
+const seamlessCleanupBlendValue = document.getElementById("seamlessCleanupBlendValue");
 const pixelSnapDetectedGrid = document.getElementById("pixelSnapDetectedGrid");
 const pixelSnapConfidence = document.getElementById("pixelSnapConfidence");
 const pixelSnapPaletteEstimate = document.getElementById("pixelSnapPaletteEstimate");
@@ -1338,6 +1345,8 @@ function updateOperationStackLabels() {
   if (edgeCleanupStrengthValue) edgeCleanupStrengthValue.textContent = `${Math.round(Number(edgeCleanupStrength?.value || 0) * 100)}%`;
   if (morphologyCleanupStrengthValue) morphologyCleanupStrengthValue.textContent = `${Math.round(Number(morphologyCleanupStrength?.value || 0) * 100)}%`;
   if (jaggyCleanupStrengthValue) jaggyCleanupStrengthValue.textContent = `${jaggyStrengthPct}%`;
+  if (seamlessCleanupStrengthValue) seamlessCleanupStrengthValue.textContent = `${Math.round(Number(seamlessCleanupStrength?.value || 0) * 100)}%`;
+  if (seamlessCleanupBlendValue) seamlessCleanupBlendValue.textContent = `${Math.round(Number(seamlessCleanupBlend?.value || 0.12) * 100)}%`;
   if (alphaCleanupThresholdValue) alphaCleanupThresholdValue.textContent = String(alphaThresholdNumber);
   if (pixelSnapModeBadge) pixelSnapModeBadge.textContent = snapOn ? (pixelSize === "0" ? "Auto grid" : `${pixelSize}px grid`) : "Pixel Snap off";
   updateExportSizeNotice();
@@ -1382,6 +1391,7 @@ function pipelineControlForStage(stage) {
     jaggy: jaggyCleanupEnabled,
     resize: resizeEnabled,
     lock: paletteLockEnabled,
+    seamless: seamlessCleanupEnabled,
   }[stage] || null;
 }
 
@@ -1404,6 +1414,10 @@ function pipelineStageLabel(stage) {
     if (!control.checked) return "Off";
     const n = parsePaletteLockColors().length;
     return `${n} color${n === 1 ? "" : "s"}${paletteLockDither?.checked ? " · dither" : ""}`;
+  }
+  if (stage === "seamless") {
+    if (!control.checked) return "Off";
+    return `${Math.round(Number(seamlessCleanupStrength?.value || 0) * 100)}% · ${Math.round(Number(seamlessCleanupBlend?.value || 0.12) * 100)}% band`;
   }
   if (stage === "resize") {
     const target = exportTargetSize?.value || "scale";
@@ -1541,17 +1555,38 @@ function buildMainDifferenceCanvas() {
 }
 
 function setMainCanvasViewMode(mode = "compare") {
-  paletteMainViewMode = mode === "difference" ? "difference" : "compare";
+  paletteMainViewMode = mode === "difference" ? "difference" : mode === "seamless" ? "seamless" : "compare";
   const active = paletteMainViewMode === "difference";
+  const seamlessActive = paletteMainViewMode === "seamless";
   paletteComparePanel?.classList.toggle("difference-mode", active);
+  paletteComparePanel?.classList.toggle("seamless-preview-mode", seamlessActive);
   mainCanvasDifferenceBtn?.classList.toggle("active", active);
   mainCanvasDifferenceBtn?.classList.toggle("is-on", active);
   mainCanvasDifferenceBtn?.classList.toggle("is-off", !active);
   if (mainCanvasDifferenceBtn) mainCanvasDifferenceBtn.textContent = active ? "Difference On" : "Difference Off";
-  if (compareSlider) compareSlider.disabled = active;
+  mainCanvasSeamlessBtn?.classList.toggle("active", seamlessActive);
+  mainCanvasSeamlessBtn?.classList.toggle("is-on", seamlessActive);
+  mainCanvasSeamlessBtn?.classList.toggle("is-off", !seamlessActive);
+  if (mainCanvasSeamlessBtn) mainCanvasSeamlessBtn.textContent = seamlessActive ? "Seamless Preview On" : "Seamless Preview Off";
+  if (compareSlider) compareSlider.disabled = active || seamlessActive;
   if (active) buildMainDifferenceCanvas();
+  if (seamlessActive) updateSeamlessPreviewOverlay();
   updateCompareSlider();
   requestAnimationFrame(updatePixelSnapGridOverlays);
+}
+
+function updateSeamlessPreviewOverlay() {
+  if (!seamlessPreviewOverlay) return;
+  const src = compareProcessedPreview?.getAttribute("src") || compareOriginalPreview?.getAttribute("src");
+  if (!src) return;
+  seamlessPreviewOverlay.style.backgroundImage = `url("${src}")`;
+  // Tile at the source image's natural pixel size (not the zoomed display size) so the
+  // repeat boundary lines up exactly with the real tile edges, regardless of zoom/fit.
+  const naturalW = compareProcessedPreview?.naturalWidth || compareOriginalPreview?.naturalWidth || 0;
+  const naturalH = compareProcessedPreview?.naturalHeight || compareOriginalPreview?.naturalHeight || 0;
+  if (naturalW && naturalH) {
+    seamlessPreviewOverlay.style.backgroundSize = `${naturalW}px ${naturalH}px`;
+  }
 }
 
 function applyMainCanvasActualSize() {
@@ -1888,6 +1923,7 @@ function showPaletteCompare({ resetSlider = false } = {}) {
   paletteComparePanel.classList.remove("hidden");
   updateCompareSlider();
   buildMainDifferenceCanvas();
+  if (paletteMainViewMode === "seamless") updateSeamlessPreviewOverlay();
   setMainCanvasViewMode(paletteMainViewMode);
   requestAnimationFrame(updatePixelSnapGridOverlays);
 }
@@ -2009,6 +2045,7 @@ mainCanvasFitBtn?.addEventListener("click", () => setMainCanvasPreviewMode("fit"
 mainCanvasActualBtn?.addEventListener("click", () => setMainCanvasPreviewMode("actual"));
 mainCanvasGridToggle?.addEventListener("click", toggleCompareGrid);
 mainCanvasDifferenceBtn?.addEventListener("click", () => setMainCanvasViewMode(paletteMainViewMode === "difference" ? "compare" : "difference"));
+mainCanvasSeamlessBtn?.addEventListener("click", () => setMainCanvasViewMode(paletteMainViewMode === "seamless" ? "compare" : "seamless"));
 compareCloseBtn?.addEventListener("click", closePaletteCompareViewer);
 document.querySelector("[data-compare-close]")?.addEventListener("click", closePaletteCompareViewer);
 compareFitBtn?.addEventListener("click", setPaletteCompareFit);
@@ -2073,7 +2110,7 @@ compareProcessBtn?.addEventListener("click", processPreviewFromCompareViewer);
   control?.addEventListener("change", () => preservePaletteScroll(() => { clearPixelSnapProcessedReadout(); syncCompareOperationFromToggles(); syncPaletteControlsFromCompare(); scheduleComparePreviewUpdate(); }));
   control?.addEventListener("input", () => preservePaletteScroll(() => { clearPixelSnapProcessedReadout(); syncCompareOperationFromToggles(); syncPaletteControlsFromCompare(); scheduleComparePreviewUpdate(); }));
 });
-[document.getElementById("resizeScale"), exportTargetSize, document.getElementById("paletteColors"), paletteTargetSlider, palettePreserveTransparency, pixelSnapGridSize, document.getElementById("operation"), pixelSnapEnabled, paletteEnabled, resizeEnabled, smartDownscaleEnabled, orphanCleanupEnabled, orphanCleanupStrength, paletteNormalizeEnabled, paletteNormalizeTolerance, edgeCleanupEnabled, edgeCleanupStrength, morphologyCleanupEnabled, morphologyCleanupStrength, jaggyCleanupEnabled, jaggyCleanupStrength, alphaCleanupEnabled, alphaCleanupThreshold, gridOffsetX, gridOffsetY, paletteLockEnabled, paletteLockColors, paletteLockDither].forEach((control) => {
+[document.getElementById("resizeScale"), exportTargetSize, document.getElementById("paletteColors"), paletteTargetSlider, palettePreserveTransparency, pixelSnapGridSize, document.getElementById("operation"), pixelSnapEnabled, paletteEnabled, resizeEnabled, smartDownscaleEnabled, orphanCleanupEnabled, orphanCleanupStrength, paletteNormalizeEnabled, paletteNormalizeTolerance, edgeCleanupEnabled, edgeCleanupStrength, morphologyCleanupEnabled, morphologyCleanupStrength, jaggyCleanupEnabled, jaggyCleanupStrength, alphaCleanupEnabled, alphaCleanupThreshold, gridOffsetX, gridOffsetY, paletteLockEnabled, paletteLockColors, paletteLockDither, seamlessCleanupEnabled, seamlessCleanupStrength, seamlessCleanupBlend].forEach((control) => {
   control?.addEventListener("change", () => preservePaletteScroll(() => { clearPixelSnapProcessedReadout(); syncOperationFromToolToggles(); updateOperationStackLabels(); updatePaletteLockSummary(); syncOpenCompareControlsFromPalette(); schedulePalettePreviewUpdate(); }));
   control?.addEventListener("input", () => preservePaletteScroll(() => { clearPixelSnapProcessedReadout(); syncOperationFromToolToggles(); updateOperationStackLabels(); updatePaletteLockSummary(); syncOpenCompareControlsFromPalette(); schedulePalettePreviewUpdate(); }));
 });
@@ -2419,6 +2456,9 @@ async function processPalettePreview({ quiet = false } = {}) {
   form.append("palette_lock_enabled", paletteLockEnabled?.checked === true ? "true" : "false");
   form.append("palette_lock_colors", paletteLockColors?.value || "");
   form.append("palette_lock_dither", paletteLockDither?.checked === true ? "true" : "false");
+  form.append("seamless_cleanup", seamlessCleanupEnabled?.checked === true ? "true" : "false");
+  form.append("seamless_strength", seamlessCleanupStrength?.value || "0.5");
+  form.append("seamless_blend", seamlessCleanupBlend?.value || "0.12");
   form.append("alpha_cleanup", alphaCleanupEnabled?.checked === true ? "true" : "false");
   form.append("alpha_threshold", alphaCleanupThreshold?.value || "12");
   const smartDownscaleRequested = smartDownscaleEnabled?.checked === true;
@@ -2627,6 +2667,9 @@ function buildPaletteSaveForm(blob, filename, extra = {}) {
   form.append("palette_lock_enabled", paletteLockEnabled?.checked === true ? "true" : "false");
   form.append("palette_lock_colors", paletteLockColors?.value || "");
   form.append("palette_lock_dither", paletteLockDither?.checked === true ? "true" : "false");
+  form.append("seamless_cleanup", seamlessCleanupEnabled?.checked === true ? "true" : "false");
+  form.append("seamless_strength", seamlessCleanupStrength?.value || "0.5");
+  form.append("seamless_blend", seamlessCleanupBlend?.value || "0.12");
   form.append("alpha_cleanup", alphaCleanupEnabled?.checked === true ? "true" : "false");
   form.append("alpha_threshold", alphaCleanupThreshold?.value || "12");
   form.append("smart_downscale", smartDownscaleEnabled?.checked === true ? "true" : "false");

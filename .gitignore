@@ -26,3 +26,6 @@ PixelFactory-Projects/**/Exports/**/*
 *.pt
 *.onnx
 ComfyUI/models/
+
+# Recovery virtual environment
+.venv-recovery/

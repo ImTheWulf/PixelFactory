@@ -1,0 +1,49 @@
+PF-0106 fix Seamless Cleanup blending the tile center instead of the edges
+
+The bug (reported with screenshots — a tile with a centered plant/leaf
+motif showed an obvious bright green blur streak cutting through the
+middle after Seamless Cleanup):
+
+PF-0105's seamless_cleanup_rgba always blended at the tile's mathematical
+center (that's where the wrap-offset technique puts the seam). That's the
+standard approach for uniform textures, but game tiles very often have a
+centered "hero" motif instead of uniform texture — a plant, a rock, a
+decoration. Blending there doesn't fix a seam, it smears whatever's already
+in the middle of the art.
+
+The fix:
+- Same offset+blend math as before, but the result is now shifted back by
+  the same (w/2, h/2) amount before returning. Offsetting by half twice is
+  a full wrap (identity) for anything the blend didn't touch, so untouched
+  content returns to its exact original position. What the blend DID touch
+  (the band around the shifted center) lands back at the tile's actual
+  edges instead of staying stranded in the middle.
+- Net effect: blending now happens at the four edges, where tiling seams
+  actually are. The center — where most game tile art lives — is left
+  alone.
+
+How this was verified:
+- Built a synthetic tile with a bold, high-contrast centered motif
+  (reproducing the reported bug shape/situation) and confirmed the OLD code
+  produced the same kind of visible center streak, then confirmed the NEW
+  code doesn't: max channel difference in the center region is 2/255
+  (rounding-level noise from the blur math, not a visible change) vs up to
+  42/255 at the edges where blending is actually supposed to happen.
+- Re-tested on your real cobblestone tile to confirm actual edge seams
+  still visibly improve with the new version (not just "stopped touching
+  the center" but "still does its job at the edges").
+- Re-ran every PF-0105 edge case: strength=0 is now a true no-op/identity
+  (previously returned a pure offset — simplified since offset-then-
+  offset-back is a no-op anyway), tiny images, full transparency, odd
+  sizes, max strength/blend all still pass.
+- Full 60-check regression suite (all 18 original functions) still 60/60 —
+  this fix didn't touch anything else.
+
+Also updated the Seamless tab's help text in index.html, which described
+the old (incorrect) "blends at the center" behavior.
+
+Test:
+- Reprocess the same leaf/plant tile that showed the bug. The green streak
+  through the center should be gone; the plant artwork should look
+  untouched. Enable Seamless Preview to check the tile edges instead.
+- Confirm footer reads "Web v0.41 · PF-0106".

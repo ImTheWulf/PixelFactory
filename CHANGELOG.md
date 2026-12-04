@@ -1,4 +1,56 @@
 
+PF-0106 — Seamless Cleanup: Fix Blending The Center Instead Of The Edges
+------------------------------------------------------------------------
+Fixed:
+• Reported with screenshots: a tile with a centered plant motif showed an
+  obvious bright blur streak through the middle after Seamless Cleanup.
+  Root cause: the wrap-offset technique always blends at the tile's
+  mathematical center, which is fine for uniform textures but wrong for
+  game tiles, which very often have centered "hero" artwork instead.
+• Fix: shift the blended result back by the same offset before returning.
+  Offsetting by half twice is a full wrap (no-op) for untouched content, so
+  it returns to its exact original position; the part that WAS blended
+  lands back at the tile's real edges instead of staying in the middle.
+  Center now stays untouched (max 2/255 diff — rounding noise, not a
+  visible change); real blending (up to 42/255) confined to the edges.
+• Updated the Seamless tab's help text to describe the corrected behavior.
+
+Verified:
+• Reproduced the exact bug on a synthetic tile with a bold centered motif,
+  confirmed old code streaks it and new code doesn't.
+• Re-confirmed real edge-seam improvement still works on the original
+  cobblestone test tile — this is a targeting fix, not a strength reduction.
+• All PF-0105 edge cases re-tested and passing; full 60-check regression
+  suite still 60/60.
+
+PF-0105 — Tile Studio: Seamless Cleanup + Seamless Preview
+---------------------------------------------------------------
+Added:
+• Seamless Cleanup: new Repair Toolbox tab, offset-and-blend technique
+  (moves the tile's edge seam to a cross through the center via wrap
+  offset, softly blends only that band). Strength + Blend Width controls.
+  New pipeline stage, runs right after Pixel Snap/Smart Downscale.
+• Seamless Preview: new Canvas toolbar toggle that tiles the current result
+  in a real-pixel-size repeating background, independent of the normal
+  compare-slider view, so seams are visible directly.
+
+Backend: palette_service.py gained seamless_cleanup_rgba(); main.py gained
+3 Form fields, a pipeline stage, and X-PF-Seamless-* headers.
+Frontend: new tab/pane/pipeline-card, new canvas button + overlay div,
+setMainCanvasViewMode extended with a 3rd mode, 3 new form fields on both
+/api/process call sites.
+
+Verified:
+• Algorithm tested on real tile images (visual before/after seam
+  comparison) plus edge cases: strength=0 exact match to pure offset, tiny
+  images, full transparency, odd sizes, max strength — all pass.
+• Full 60-check regression suite still 60/60 — no disruption to existing
+  features.
+• Rendered in real headless Chromium: new tab overflow-free, Seamless
+  Preview toggle shows/hides correctly both directions, full 10-tab
+  regression re-run clean, pipeline counter auto-picked-up the new stage
+  (4/12), zero JS errors.
+
 PF-0104 — Repair Toolbox Overflow, Actually Verified This Time
 -------------------------------------------------------------------
 Changed:

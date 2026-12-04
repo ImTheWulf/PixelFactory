@@ -98,6 +98,9 @@ async def process_image(
     palette_lock_enabled: bool = Form(False),
     palette_lock_colors: str = Form(""),
     palette_lock_dither: bool = Form(False),
+    seamless_cleanup: bool = Form(False),
+    seamless_strength: float = Form(0.5),
+    seamless_blend: float = Form(0.12),
 ) -> Response:
     started_at = perf_counter()
     data = await image.read()
@@ -134,6 +137,8 @@ async def process_image(
     grid_offset_y = max(0, int(grid_offset_y or 0))
     palette_lock_parsed = palette_lab_service.parse_hex_palette(palette_lock_colors) if palette_lock_enabled else []
     palette_lock_active = bool(palette_lock_enabled and palette_lock_parsed)
+    seamless_strength = max(0.0, min(1.0, float(seamless_strength or 0)))
+    seamless_blend = max(0.02, min(0.45, float(seamless_blend or 0.12)))
 
     original = img.copy()
     source_width, source_height = original.size
@@ -180,6 +185,11 @@ async def process_image(
         before_step = img.copy()
         img = palette_lab_service.quantize_rgba(img, palette_colors)
         record_step("palette_quantize", before_step, img)
+
+    if seamless_cleanup:
+        before_step = img.copy()
+        img = palette_lab_service.seamless_cleanup_rgba(img, strength=seamless_strength, blend_fraction=seamless_blend)
+        record_step("seamless_cleanup", before_step, img)
 
     if palette_normalize:
         before_step = img.copy()
@@ -271,6 +281,10 @@ async def process_image(
         "X-PF-Palette-Lock-Colors": str(len(palette_lock_parsed)),
         "X-PF-Palette-Lock-Dither": "true" if (palette_lock_active and palette_lock_dither) else "false",
         "X-PF-Step-Palette-Lock": str(step_stats.get("palette_lock", 0)),
+        "X-PF-Seamless-Cleanup": "true" if seamless_cleanup else "false",
+        "X-PF-Seamless-Strength": str(seamless_strength),
+        "X-PF-Seamless-Blend": str(seamless_blend),
+        "X-PF-Step-Seamless-Cleanup": str(step_stats.get("seamless_cleanup", 0)),
         "X-PF-Step-Orphan-Cleanup": str(step_stats.get("orphan_cleanup", 0)),
         "X-PF-Step-Edge-Cleanup": str(step_stats.get("edge_cleanup", 0)),
         "X-PF-Morphology-Cleanup": "true" if morphology_cleanup else "false",

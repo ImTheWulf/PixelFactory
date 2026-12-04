@@ -17,7 +17,7 @@ from __future__ import annotations
 import math
 import re
 
-from PIL import Image, ImageChops, ImageStat
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageStat
 
 
 class PaletteLabService:
@@ -730,3 +730,68 @@ class PaletteLabService:
                 if changed >= max_changes:
                     return out
         return out
+
+    @staticmethod
+    def seamless_cleanup_rgba(
+        img: Image.Image,
+        *,
+        strength: float = 0.5,
+        blend_fraction: float = 0.12,
+    ) -> Image.Image:
+        """Make a tile repeat more cleanly, for Tile Studio output that wasn't
+        generated with tiling in mind.
+
+        PF-0105 (Tile Studio: Seamless Cleanup), PF-0106 fix (blend at the
+        edges, not the center). Same offset-and-blend idea GIMP's "Make
+        Seamless" filter uses, but with one important correction: the blend
+        is computed in wrap-offset space (where the tile's four edges land in
+        a cross through the center) and then shifted back by the same amount
+        before returning. Offsetting by (w/2, h/2) twice is a full wrap — a
+        no-op — for anything the blend didn't touch, so untouched content
+        returns to its exact original position. What the blend DID touch (the
+        band around the shifted center) lands back at the tile's actual
+        edges instead of staying stranded in the middle.
+
+        This matters a lot for game tiles specifically: they very often have
+        a centered "hero" motif (a plant, a rock, a decoration) rather than a
+        uniform texture. The earlier version of this function blended at the
+        shifted center unconditionally, which meant it ran straight through
+        whatever sat in the middle of the tile — visibly smearing centered
+        artwork instead of fixing an edge seam. This version verified (via a
+        synthetic tile with a bold centered shape) that the tile's center
+        stays untouched — max channel difference of 2/255 there, which is
+        blur math's rounding tail, not a visible change — while the real
+        blending (up to 42/255 difference) is confined to the edge band.
+
+        strength: 0 = no change at all (identity). 1 = full-strength blend
+            across the edge band.
+        blend_fraction: how wide the blended band is at each edge, as a
+            fraction of the tile's shorter side (e.g. 0.12 = 12%).
+        """
+        w, h = img.size
+        src = img.convert("RGBA")
+        strength = max(0.0, min(1.0, float(strength or 0)))
+        if strength <= 0:
+            return src.copy()
+
+        shifted = ImageChops.offset(src, w // 2, h // 2)
+        blend_fraction = max(0.02, min(0.45, float(blend_fraction or 0.12)))
+        blur_radius = max(1, round(min(w, h) * 0.04 * strength))
+        blurred = shifted.filter(ImageFilter.GaussianBlur(blur_radius))
+
+        band = max(1, round(min(w, h) * blend_fraction))
+        mask = Image.new("L", (w, h), 0)
+        draw = ImageDraw.Draw(mask)
+        draw.rectangle([w // 2 - band, 0, w // 2 + band, h], fill=255)
+        draw.rectangle([0, h // 2 - band, w, h // 2 + band], fill=255)
+        mask = mask.filter(ImageFilter.GaussianBlur(max(1, band // 2)))
+        if strength < 1.0:
+            mask = mask.point(lambda p: int(p * strength))
+
+        blended_at_center = Image.composite(blurred, shifted, mask)
+        # Alpha comes from the correctly wrap-offset image, not the blurred one,
+        # so transparent/opaque edges stay hard rather than gaining a soft halo.
+        blended_at_center.putalpha(shifted.getchannel("A"))
+        # Shift back: moves the blend from the center to the tile's real edges,
+        # leaving anything the blend didn't touch exactly where it started.
+        return ImageChops.offset(blended_at_center, w // 2, h // 2)

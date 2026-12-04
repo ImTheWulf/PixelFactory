@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Pixel Factory by Wulf</title>
-  <link rel="stylesheet" href="/static/styles.css?v=pf0104_repair_toolbox_overflow_verified" />
+  <link rel="stylesheet" href="/static/styles.css?v=pf0106_seamless_edge_only_fix" />
 </head>
 <body>
   <div class="app-shell">
@@ -13,7 +13,7 @@
         <div class="brand-mark" aria-hidden="true">▧</div>
         <div>
           <div class="brand">Pixel Factory</div>
-          <div class="subtitle">by Wulf · Web v0.39 · PF-0104</div>
+          <div class="subtitle">by Wulf · Web v0.41 · PF-0106</div>
         </div>
       </div>
 
@@ -333,6 +333,9 @@
               <button type="button" class="pipeline-stage-toggle" data-pipeline-toggle="jaggy" data-target-tab="jaggy">
                 <strong>Jaggy Cleanup</strong><span>Off</span><em>Repair stair-step edges</em>
               </button>
+              <button type="button" class="pipeline-stage-toggle" data-pipeline-toggle="seamless" data-target-tab="seamless">
+                <strong>Seamless Cleanup</strong><span>Off</span><em>Blend edge seam for tiling</em>
+              </button>
               <button type="button" class="pipeline-stage-toggle" data-pipeline-toggle="resize" data-target-tab="resize">
                 <strong>Export Size</strong><span>On</span><em>Final output scale / target</em>
               </button>
@@ -359,6 +362,7 @@
               <button type="button" class="repair-tool-tab" data-repair-tab="edge">Edge Cleanup</button>
               <button type="button" class="repair-tool-tab" data-repair-tab="morphology">Morphology Cleanup</button>
               <button type="button" class="repair-tool-tab" data-repair-tab="jaggy">Jaggy Cleanup</button>
+              <button type="button" class="repair-tool-tab" data-repair-tab="seamless">Seamless</button>
             </div>
 
             <div class="pixel-snap-layout repair-tool-active-panel">
@@ -472,6 +476,16 @@
                   </div>
                   <p class="pixel-tool-note">Repairs obvious stair-step edge artifacts. Keep low for sprites with intentional rough outlines.</p>
                 </fieldset>
+
+                <fieldset class="pixel-tool-group repair-tool-pane" data-repair-pane="seamless">
+                  <legend>Seamless Cleanup</legend>
+                  <div class="repair-tool-inline">
+                    <label><span>Strength</span><input id="seamlessCleanupStrength" type="range" min="0" max="1" step="0.05" value="0.50" /><em id="seamlessCleanupStrengthValue">50%</em></label>
+                    <label><span>Blend Width</span><input id="seamlessCleanupBlend" type="range" min="0.02" max="0.45" step="0.01" value="0.12" /><em id="seamlessCleanupBlendValue">12%</em></label>
+                    <label class="pf-toggle-button-control"><input id="seamlessCleanupEnabled" type="checkbox" /><span data-on="Seamless On" data-off="Seamless Off">Seamless Off</span></label>
+                  </div>
+                  <p class="pixel-tool-note">Softly blends a band at the tile's four edges so it repeats more cleanly — the center of the tile (where most game tiles put their main artwork) is left untouched. Turn on Seamless Preview above the canvas to see it tiled while you tune this. Strength 0 makes no change.</p>
+                </fieldset>
               </div>
 
               <div class="pixel-snap-actions palette-tool-help hidden" aria-hidden="true">
@@ -500,6 +514,7 @@
                 <button id="mainCanvasGridToggle" type="button" class="pf-state-toggle is-off">Grid Off</button>
                 <label class="pf-toggle-button-control canvas-toggle-control"><input id="pixelSnapAlpha" type="checkbox" checked /><span data-on="Transparency On" data-off="Transparency Off">Transparency On</span></label>
                 <button id="mainCanvasDifferenceBtn" type="button" class="pf-state-toggle is-off">Difference Off</button>
+                <button id="mainCanvasSeamlessBtn" type="button" class="pf-state-toggle is-off" title="Tile the current result in a grid to check for repeat seams">Seamless Preview Off</button>
                 <button id="openCompareViewerBtn" type="button">Inspect</button>
                 <button id="processBtn" type="button" class="pf-primary-action">Update</button>
                 <label class="pf-toggle-button-control canvas-toggle-control canvas-auto-update"><input id="pixelSnapLivePreview" type="checkbox" checked /><span data-on="Auto-update On" data-off="Auto-update Off">Auto-update On</span></label>
@@ -513,6 +528,7 @@
                 <img id="compareOriginalPreview" alt="Compare original" />
                 <div id="compareProcessedClip" class="palette-compare-processed"><img id="compareProcessedPreview" alt="Compare processed" /></div>
                 <canvas id="mainDifferenceCanvas" class="palette-main-difference" aria-label="Main difference preview"></canvas>
+                <div id="seamlessPreviewOverlay" class="palette-seamless-preview" aria-label="Tiled seamless preview"></div>
                 <div id="compareDivider" class="palette-compare-divider"></div>
               </div>
               <input id="compareSlider" type="range" min="0" max="100" value="50" />
@@ -793,10 +809,10 @@
 
   <!-- PF-0100.2: app.js split into contiguous, load-order-preserving files.
        These MUST stay in this exact order — see PF-0100.2_REFACTOR_NOTES.md -->
-  <script src="/static/js/00_shared-init.js?v=pf0104_repair_toolbox_overflow_verified"></script>
-  <script src="/static/js/01_palette-lab.js?v=pf0104_repair_toolbox_overflow_verified"></script>
-  <script src="/static/js/02_generation-studios.js?v=pf0104_repair_toolbox_overflow_verified"></script>
-  <script src="/static/js/03_asset-browser-export.js?v=pf0104_repair_toolbox_overflow_verified"></script>
-  <script src="/static/js/04_image-viewer.js?v=pf0104_repair_toolbox_overflow_verified"></script>
+  <script src="/static/js/00_shared-init.js?v=pf0106_seamless_edge_only_fix"></script>
+  <script src="/static/js/01_palette-lab.js?v=pf0106_seamless_edge_only_fix"></script>
+  <script src="/static/js/02_generation-studios.js?v=pf0106_seamless_edge_only_fix"></script>
+  <script src="/static/js/03_asset-browser-export.js?v=pf0106_seamless_edge_only_fix"></script>
+  <script src="/static/js/04_image-viewer.js?v=pf0106_seamless_edge_only_fix"></script>
 </body>
 </html>

@@ -1,0 +1,63 @@
+PF-0105 Tile Studio: Seamless Cleanup + Seamless Preview
+
+Added:
+- New "Seamless" Repair Toolbox tab (Strength + Blend Width sliders + on/off
+  toggle). Standard offset-and-blend technique (same idea as GIMP's "Make
+  Seamless" filter): wrap-offsets the tile by half its width/height so the
+  original edge seam moves from the four edges into a cross shape through
+  the center, then softly blends only that band. Most of the tile keeps its
+  original crisp pixel-art look; only the former-edge area gets softened.
+  Strength 0 = pure offset, no blend (useful for seeing where the seam
+  landed). Runs early in the pipeline (right after Pixel Snap / Smart
+  Downscale, before Palette Normalize) so later cleanup passes can polish
+  any softness the blend introduces.
+- New "Seamless Preview" toggle on the Canvas toolbar, next to Difference.
+  Tiles the current result in a repeating background at its true pixel
+  size (not scaled to the zoom level) so you can see whether it actually
+  repeats cleanly, independent of Palette Lab's normal compare-slider view.
+
+Backend (palette_service.py):
+- New PaletteLabService.seamless_cleanup_rgba(img, strength, blend_fraction).
+
+Backend (main.py):
+- /api/process gained 3 new Form fields: seamless_cleanup, seamless_strength,
+  seamless_blend.
+- New "seamless_cleanup" pipeline stage + X-PF-Seamless-* response headers.
+
+Frontend:
+- index.html: new Seamless tab/pane, new pipeline-manager card, new
+  "Seamless Preview" canvas button + tiled overlay div.
+- 01_palette-lab.js: new DOM refs, seamless stage wiring
+  (pipelineControlForStage / pipelineStageLabel), setMainCanvasViewMode
+  extended with a third "seamless" mode alongside compare/difference,
+  updateSeamlessPreviewOverlay() sets the overlay's background-image/size
+  from the current processed preview, 3 new form fields on both
+  /api/process call sites.
+- styles.css: .palette-seamless-preview overlay + .seamless-preview-mode
+  panel state, mirroring the existing .difference-mode pattern exactly.
+
+How this was verified:
+- Algorithm: tested on real project tile images — 2x2 tiled grid
+  comparison before/after, confirmed the seam visibly softens. Edge cases
+  checked: strength=0 matches a pure wrap-offset exactly, tiny (3x3)
+  images don't crash, fully-transparent tiles stay fully transparent, odd
+  (non-square-power-of-2) tile sizes preserved, strength=1 max blend
+  doesn't crash.
+- Full existing regression suite (18 functions x real images, 60 checks)
+  still 60/60 identical — this addition didn't disturb anything already
+  shipped.
+- Rendered the real index.html/styles.css/JS in headless Chromium
+  (Playwright): clicked into the new Seamless tab and confirmed zero
+  overflow; clicked the new Seamless Preview button and confirmed the
+  overlay actually shows/hides (display: block/none) and toggles cleanly
+  back off; re-ran the full 10-tab overflow regression (all tabs, not just
+  the new one) — all clean; confirmed the pipeline stage counter picked up
+  the new stage automatically (4/12, was 4/11); zero JS console errors
+  throughout.
+
+Test:
+- Palette Lab -> Repair Toolbox -> Seamless tab. Turn it on, adjust
+  Strength/Blend Width, hit Update.
+- Canvas toolbar -> Seamless Preview button. Should show the current
+  result tiled in a repeating grid so you can see the seam directly.
+- Confirm footer reads "Web v0.40 · PF-0105".
